@@ -1,0 +1,19 @@
+# Binaries
+eapi-exporter
+collector.test
+*.test
+
+# Build / tooling caches
+.gocache/
+
+# Local env/config overrides
+.env
+.env.*
+config.yaml
+
+# macOS
+.DS_Store
+
+# Script-generated backup data
+collector/testdata/
+collector/testdata_backup_*/

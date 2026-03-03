@@ -1,0 +1,18 @@
+.git
+.gitignore
+.gocache
+
+# Local build outputs
+eapi-exporter
+collector.test
+*.test
+
+# Local/dev artifacts
+.env
+.env.*
+config.yaml
+collector/testdata/
+collector/testdata_backup_*/
+
+# macOS
+.DS_Store

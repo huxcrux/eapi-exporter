@@ -1,0 +1,28 @@
+# Arista eAPI Exporter configuration
+
+# Address to listen on
+listen: ":9200"
+
+# Default credentials applied to all targets unless overridden
+defaults:
+  username: admin
+  password: admin
+  transport: https
+  port: 443
+
+# Per-target configuration (overrides defaults)
+# The target key is used as the address unless 'address' is set explicitly.
+# Both IPv4 and IPv6 addresses are supported.
+targets:
+  switch1.example.com:
+    username: admin
+    password: secretpassword
+  switch2.example.com:
+    transport: http
+    port: 80
+  # Target with explicit IPv4 address
+  switch3.example.com:
+    address: 10.0.0.1
+  # Target with IPv6 address
+  switch4.example.com:
+    address: 2001:db8::1

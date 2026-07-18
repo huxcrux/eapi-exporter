@@ -57,3 +57,13 @@ func TestCollectRouteFromResultIPv6Fixture(t *testing.T) {
 		renderMetricStr("eos_route_ospf", map[string]string{"vrf": "default", "af": "ipv6"}, 0),
 	})
 }
+
+
+func TestRouteCommandCandidatesIncludeLegacyFallbacks(t *testing.T) {
+	if got, want := routeIPv4CommandCandidates[len(routeIPv4CommandCandidates)-1], "show ip route summary"; got != want {
+		t.Fatalf("IPv4 legacy fallback = %q, want %q", got, want)
+	}
+	if got, want := routeIPv6CommandCandidates[len(routeIPv6CommandCandidates)-1], "show ipv6 route summary"; got != want {
+		t.Fatalf("IPv6 legacy fallback = %q, want %q", got, want)
+	}
+}

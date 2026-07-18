@@ -1,8 +1,10 @@
 package collector
 
 import (
+	"fmt"
 	"strings"
 
+	"github.com/aristanetworks/goeapi"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -25,6 +27,28 @@ type routeSummary struct {
 	static    float64
 	bgp       float64
 	ospf      float64
+}
+
+func collectRouteWithFallback(node *goeapi.Node, commands []string, af string, ch chan<- prometheus.Metric) error {
+	failures := make([]string, 0, len(commands))
+	for _, command := range commands {
+		resp, err := node.RunCommands([]string{command}, "json")
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", command, err))
+			continue
+		}
+		if len(resp.Result) == 0 {
+			failures = append(failures, fmt.Sprintf("%s: empty response", command))
+			continue
+		}
+		if err := collectRouteFromResult(resp.Result[0], af, ch); err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", command, err))
+			continue
+		}
+		return nil
+	}
+
+	return fmt.Errorf("executing %s route summary commands: %s", af, strings.Join(failures, "; "))
 }
 
 func collectRouteFromResult(result map[string]interface{}, af string, ch chan<- prometheus.Metric) error {

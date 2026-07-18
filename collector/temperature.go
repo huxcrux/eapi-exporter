@@ -16,6 +16,8 @@ func init() {
 
 type temperatureCollector struct{}
 
+const temperatureCommand = "show environment temperature"
+
 func (c *temperatureCollector) Name() string { return "temperature" }
 func (c *temperatureCollector) Describe() string {
 	return "Temperature sensors from EOS environment commands"
@@ -54,7 +56,7 @@ type tempSensorEntry struct {
 
 // temperatureSensors accepts either:
 // 1) map[string]tempSensor
-// 2) []tempSensorEntry (EOS "show system environment temperature")
+// 2) []tempSensorEntry (EOS "show environment temperature")
 type temperatureSensors map[string]tempSensor
 
 func (t *temperatureSensors) UnmarshalJSON(b []byte) error {
@@ -94,12 +96,12 @@ func (t *temperatureSensors) UnmarshalJSON(b []byte) error {
 }
 
 func (c *temperatureCollector) Collect(ctx context.Context, node *goeapi.Node, ch chan<- prometheus.Metric) error {
-	resp, err := node.RunCommands([]string{"show system environment temperature"}, "json")
+	resp, err := node.RunCommands([]string{temperatureCommand}, "json")
 	if err != nil {
-		return fmt.Errorf("executing show system environment temperature: %w", err)
+		return fmt.Errorf("executing show environment temperature: %w", err)
 	}
 	if len(resp.Result) == 0 {
-		return fmt.Errorf("empty response from show system environment temperature")
+		return fmt.Errorf("empty response from show environment temperature")
 	}
 
 	raw, err := json.Marshal(resp.Result[0])

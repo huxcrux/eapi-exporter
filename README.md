@@ -13,6 +13,7 @@ This project is an independent project and is not affiliated with, endorsed by, 
 - Multi-target probing via `/probe?target=...&modules=...`
 - Pluggable collector modules (17 modules currently)
 - Per-target YAML config with defaults
+- Automatic command fallbacks for legacy EOS releases, including EOS 4.18
 - Local run, container run, and GHCR release image support
 
 ## Quick Start
@@ -107,6 +108,22 @@ Emitted for every probe request:
 - `eos_scrape_duration_seconds{module="..."}`
 - `eos_scrape_success{module="..."}`
 
+## EOS Command Compatibility
+
+The exporter automatically retries known legacy command forms when the preferred command is unavailable. No per-target EOS version setting is required.
+
+| Module | Preferred command | EOS 4.18 fallback |
+| --- | --- | --- |
+| `temperature` | `show environment temperature` | Same command on all supported releases |
+| `cooling` | `show system environment cooling` | `show environment cooling` |
+| `route_ipv4` | `show ip route vrf all summary` | `show ip route summary` |
+| `route_ipv6` | `show ipv6 route vrf all summary` | `show ipv6 route summary` |
+| `ntp` | `show ntp status` as JSON | Same command retried as text |
+
+The legacy route-summary commands report the default VRF only. All-VRF collection remains enabled when EOS supports the preferred commands. Text-mode NTP exposes synchronization and stratum; clock offset and root dispersion are emitted as zero when EOS does not provide structured values.
+
+The `scripts/fetch_eapi_testdata.sh` fixture generator uses the same fallbacks and caches the successful cooling and route commands in `scripts/.eapi_command_cache`.
+
 ## Modules, Commands, and Metrics
 
 ### `bgp_ipv4`
@@ -137,7 +154,7 @@ Metrics:
 
 ### `cooling`
 
-Command: `show system environment cooling`
+Commands: `show system environment cooling`, then `show environment cooling`
 
 Metrics:
 
@@ -217,7 +234,7 @@ Metrics:
 
 ### `ntp`
 
-Command: `show ntp status`
+Command: `show ntp status` (JSON with automatic text fallback)
 
 Metrics:
 
@@ -259,7 +276,7 @@ Metrics:
 
 ### `route_ipv4`
 
-Command: `show ip route vrf all summary`
+Commands: `show ip route vrf all summary`, then `show ip route summary`
 
 Metrics:
 
@@ -271,7 +288,7 @@ Metrics:
 
 ### `route_ipv6`
 
-Command: `show ipv6 route vrf all summary`
+Commands: `show ipv6 route vrf all summary`, then `show ipv6 route summary`
 
 Metrics:
 
@@ -307,7 +324,7 @@ Metrics:
 
 ### `temperature`
 
-Command: `show system environment temperature`
+Command: `show environment temperature`
 
 Metrics:
 

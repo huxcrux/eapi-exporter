@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/aristanetworks/goeapi"
 	"github.com/prometheus/client_golang/prometheus"
@@ -14,6 +15,11 @@ func init() {
 }
 
 type coolingCollector struct{}
+
+var coolingCommandCandidates = []string{
+	"show system environment cooling",
+	"show environment cooling",
+}
 
 func (c *coolingCollector) Name() string     { return "cooling" }
 func (c *coolingCollector) Describe() string { return "Fan status from EOS environment commands" }
@@ -41,24 +47,33 @@ type fanEntry struct {
 }
 
 func (c *coolingCollector) Collect(ctx context.Context, node *goeapi.Node, ch chan<- prometheus.Metric) error {
-	resp, err := node.RunCommands([]string{"show system environment cooling"}, "json")
-	if err != nil {
-		return fmt.Errorf("executing show system environment cooling: %w", err)
-	}
-	if len(resp.Result) == 0 {
-		return fmt.Errorf("empty response from show system environment cooling")
+	var failures []string
+	for _, command := range coolingCommandCandidates {
+		resp, err := node.RunCommands([]string{command}, "json")
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", command, err))
+			continue
+		}
+		if len(resp.Result) == 0 {
+			failures = append(failures, fmt.Sprintf("%s: empty response", command))
+			continue
+		}
+
+		raw, err := json.Marshal(resp.Result[0])
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("%s: marshaling result: %v", command, err))
+			continue
+		}
+		var result showCooling
+		if err := json.Unmarshal(raw, &result); err != nil {
+			failures = append(failures, fmt.Sprintf("%s: unmarshaling result: %v", command, err))
+			continue
+		}
+
+		return collectCoolingFromResult(result, ch)
 	}
 
-	raw, err := json.Marshal(resp.Result[0])
-	if err != nil {
-		return fmt.Errorf("marshaling cooling result: %w", err)
-	}
-	var result showCooling
-	if err := json.Unmarshal(raw, &result); err != nil {
-		return fmt.Errorf("unmarshaling cooling: %w", err)
-	}
-
-	return collectCoolingFromResult(result, ch)
+	return fmt.Errorf("executing cooling commands: %s", strings.Join(failures, "; "))
 }
 
 func collectCoolingFromResult(result showCooling, ch chan<- prometheus.Metric) error {

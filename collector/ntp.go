@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/aristanetworks/goeapi"
@@ -61,24 +63,60 @@ func (n *ntpFloat64) UnmarshalJSON(b []byte) error {
 }
 
 func (c *ntpCollector) Collect(ctx context.Context, node *goeapi.Node, ch chan<- prometheus.Metric) error {
-	resp, err := node.RunCommands([]string{"show ntp status"}, "json")
-	if err != nil {
-		return fmt.Errorf("executing show ntp status: %w", err)
-	}
-	if len(resp.Result) == 0 {
-		return fmt.Errorf("empty response from show ntp status")
-	}
-
-	raw, err := json.Marshal(resp.Result[0])
-	if err != nil {
-		return fmt.Errorf("marshaling ntp status result: %w", err)
-	}
-	var result showNTPStatus
-	if err := json.Unmarshal(raw, &result); err != nil {
-		return fmt.Errorf("unmarshaling ntp status: %w", err)
+	resp, jsonErr := node.RunCommands([]string{"show ntp status"}, "json")
+	if jsonErr == nil && len(resp.Result) > 0 {
+		raw, err := json.Marshal(resp.Result[0])
+		if err == nil {
+			var result showNTPStatus
+			if err := json.Unmarshal(raw, &result); err == nil && strings.TrimSpace(result.Status) != "" {
+				return collectNTPFromResult(result, ch)
+			}
+		}
 	}
 
+	textResp, textErr := node.RunCommands([]string{"show ntp status"}, "text")
+	if textErr != nil {
+		return fmt.Errorf("executing show ntp status (json: %v; text: %w)", jsonErr, textErr)
+	}
+	if len(textResp.Result) == 0 {
+		return fmt.Errorf("empty text response from show ntp status")
+	}
+	output, ok := textResp.Result[0]["output"].(string)
+	if !ok {
+		return fmt.Errorf("show ntp status text response is missing output")
+	}
+
+	result, err := parseNTPStatusText(output)
+	if err != nil {
+		return fmt.Errorf("parsing show ntp status text: %w", err)
+	}
 	return collectNTPFromResult(result, ch)
+}
+
+var ntpStratumPattern = regexp.MustCompile("(?i)\\bat stratum\\s+(\\d+)")
+
+func parseNTPStatusText(output string) (showNTPStatus, error) {
+	var result showNTPStatus
+	lower := strings.ToLower(output)
+
+	switch {
+	case strings.Contains(lower, "unsynchronised") || strings.Contains(lower, "unsynchronized"):
+		result.Status = "unsynchronised"
+	case strings.Contains(lower, "synchronised") || strings.Contains(lower, "synchronized"):
+		result.Status = "synchronised"
+	default:
+		return result, fmt.Errorf("unrecognized synchronization status")
+	}
+
+	if match := ntpStratumPattern.FindStringSubmatch(output); len(match) == 2 {
+		stratum, err := strconv.Atoi(match[1])
+		if err != nil {
+			return result, fmt.Errorf("invalid stratum %q: %w", match[1], err)
+		}
+		result.Stratum = ntpFloat64(stratum)
+	}
+
+	return result, nil
 }
 
 func collectNTPFromResult(result showNTPStatus, ch chan<- prometheus.Metric) error {

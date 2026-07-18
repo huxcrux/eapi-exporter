@@ -130,3 +130,39 @@ func TestCollectTemperatureFromResultFixture(t *testing.T) {
 		t.Fatalf("expected temperature metrics, got none")
 	}
 }
+
+
+func TestParseNTPStatusTextSynchronized(t *testing.T) {
+	result, err := parseNTPStatusText("synchronised to NTP server (192.0.2.1) at stratum 3\n   time correct to within 66 ms\n")
+	if err != nil {
+		t.Fatalf("parseNTPStatusText failed: %v", err)
+	}
+	if result.Status != "synchronised" {
+		t.Fatalf("status = %q, want synchronised", result.Status)
+	}
+	if result.Stratum != 3 {
+		t.Fatalf("stratum = %v, want 3", result.Stratum)
+	}
+}
+
+func TestParseNTPStatusTextUnsynchronized(t *testing.T) {
+	result, err := parseNTPStatusText("unsynchronised\n polling server every 64 s\n")
+	if err != nil {
+		t.Fatalf("parseNTPStatusText failed: %v", err)
+	}
+	if result.Status != "unsynchronised" {
+		t.Fatalf("status = %q, want unsynchronised", result.Status)
+	}
+	if result.Stratum != 0 {
+		t.Fatalf("stratum = %v, want 0", result.Stratum)
+	}
+}
+
+func TestEnvironmentCommandCompatibility(t *testing.T) {
+	if temperatureCommand != "show environment temperature" {
+		t.Fatalf("temperature command = %q", temperatureCommand)
+	}
+	if got := coolingCommandCandidates[len(coolingCommandCandidates)-1]; got != "show environment cooling" {
+		t.Fatalf("cooling legacy fallback = %q", got)
+	}
+}

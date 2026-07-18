@@ -53,10 +53,11 @@ api_url="${EOS_PROTO}://${host_for_url}:${EOS_PORT}/command-api"
 fetch_to_file() {
   local cmd="$1"
   local out="$2"
+  local format="${3:-json}"
 
   local payload
-  payload=$(jq -nc --arg c "$cmd" \
-    '{jsonrpc:"2.0",method:"runCmds",params:{version:1,format:"json",cmds:[$c]},id:"testdata"}')
+  payload=$(jq -nc --arg c "$cmd" --arg f "$format" \
+    '{jsonrpc:"2.0",method:"runCmds",params:{version:1,format:$f,cmds:[$c]},id:"testdata"}')
 
   local tmp_resp
   local tmp_out
@@ -117,7 +118,8 @@ set_cached_cmd() {
 run_one() {
   local cmd="$1"
   local file="$2"
-  if ! fetch_to_file "$cmd" "$file"; then
+  local format="${3:-json}"
+  if ! fetch_to_file "$cmd" "$file" "$format"; then
     failed+=("$cmd -> $file")
   fi
 }
@@ -155,6 +157,18 @@ run_one_fallback() {
   failed+=("$(printf "%s (tried: %s) -> %s" "$key" "$(IFS=' | '; echo "${attempted[*]}")" "$file")")
 }
 
+run_ntp() {
+  local file="$1"
+  if fetch_to_file "show ntp status" "$file" "json"; then
+    return 0
+  fi
+  echo "JSON conversion unavailable for NTP; retrying as text..."
+  if fetch_to_file "show ntp status" "$file" "text"; then
+    return 0
+  fi
+  failed+=("show ntp status (tried json and text) -> $file")
+}
+
 run_one "show ip bgp summary vrf all" "$TESTDATA_DIR/bgp_show_ip_bgp_summary_vrf_all.json"
 run_one "show ipv6 bgp summary vrf all" "$TESTDATA_DIR/bgp_show_ipv6_bgp_summary_vrf_all.json"
 run_one "show ip ospf neighbor vrf all" "$TESTDATA_DIR/ospf_show_ip_ospf_neighbor_vrf_all.json"
@@ -163,16 +177,16 @@ run_one "show version" "$TESTDATA_DIR/memory_show_version.json"
 run_one "show lldp neighbors" "$TESTDATA_DIR/lldp_show_lldp_neighbors.json"
 run_one "show interfaces" "$TESTDATA_DIR/interface_show_interfaces.json"
 run_one "show inventory" "$TESTDATA_DIR/inventory_show_inventory.json"
-run_one "show system environment temperature" "$TESTDATA_DIR/temperature_show_environment_temperature.json"
+run_one "show environment temperature" "$TESTDATA_DIR/temperature_show_environment_temperature.json"
 run_one "show interfaces transceiver detail" "$TESTDATA_DIR/sfp_show_interfaces_transceiver_detail.json"
-run_one "show ip route vrf all summary" "$TESTDATA_DIR/route_ipv4_show_ip_route_summary_vrf_all.json"
-run_one "show ipv6 route vrf all summary" "$TESTDATA_DIR/route_ipv6_show_ipv6_route_summary_vrf_all.json"
+run_one_fallback "route_ipv4" "$TESTDATA_DIR/route_ipv4_show_ip_route_summary_vrf_all.json" "show ip route vrf all summary" "show ip route summary"
+run_one_fallback "route_ipv6" "$TESTDATA_DIR/route_ipv6_show_ipv6_route_summary_vrf_all.json" "show ipv6 route vrf all summary" "show ipv6 route summary"
 run_one "show hardware capacity" "$TESTDATA_DIR/tcam_show_hardware_capacity.json"
 run_one "show reload cause" "$TESTDATA_DIR/reload_show_reload_cause.json"
 run_one "show environment power" "$TESTDATA_DIR/power_show_environment_power.json"
-run_one "show system environment cooling" "$TESTDATA_DIR/cooling_show_environment_cooling.json"
+run_one_fallback "cooling" "$TESTDATA_DIR/cooling_show_environment_cooling.json" "show system environment cooling" "show environment cooling"
 run_one "show mlag" "$TESTDATA_DIR/mlag_show_mlag.json"
-run_one "show ntp status" "$TESTDATA_DIR/ntp_show_ntp_status.json"
+run_ntp "$TESTDATA_DIR/ntp_show_ntp_status.json"
 
 echo
 echo "Done. Validating JSON files..."
